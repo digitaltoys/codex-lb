@@ -105,6 +105,7 @@ from app.core.multipart_fields import (
     required_upload,
     uploaded_file_items,
 )
+from app.core.openai import image_routing
 from app.core.openai.chat_requests import ChatCompletionsRequest
 from app.core.openai.chat_responses import (
     ChatCompletion,
@@ -609,14 +610,6 @@ class _CapacityStartupReadyEvent(asyncio.Event):
 
 
 _OPPORTUNISTIC_RETRY_AFTER_SECONDS = 60
-
-# Internal Responses host model used to invoke the built-in
-# ``image_generation`` tool on the /v1/images/* routes. It is never echoed
-# to clients (only the requested ``gpt-image-*`` value appears in public
-# responses) and is fixed (issue #1340 / PRINCIPLES.md P2): it tracks the
-# registry bootstrap catalog's stable ``gpt-5.5`` slug and changes only in
-# lockstep with catalog maintenance.
-_IMAGES_HOST_MODEL = "gpt-5.5"
 
 # OpenAI error ``type`` -> HTTP status for the /v1/images/* non-streaming
 # error path. The /v1/responses path has its own ``_status_for_error``
@@ -2742,7 +2735,8 @@ async def _proxy_images_generation_request(
     requested_model = payload.model  # may be None; resolved below.
     effective_model = _effective_model_for_api_key(
         api_key,
-        requested_model or settings.images_default_model,
+        requested_model
+        or image_routing.image_default(settings.images_default_model, api_key.allowed_models if api_key else None),
     )
     if not images_service_module.is_supported_image_model(effective_model):
         record_images_route_observability(
@@ -2784,7 +2778,14 @@ async def _proxy_images_generation_request(
 
     public_model = payload.model
     assert public_model is not None
-    host_model = _IMAGES_HOST_MODEL
+    candidates = image_routing.hosts()
+    if not candidates:
+        return _logged_error_json_response(
+            request,
+            503,
+            {"error": {"type": "server_error", "code": "model_not_available", "message": "No eligible image host"}},
+        )
+    host_model = candidates[0]
 
     try:
         validate_model_access(api_key, effective_model)
@@ -2848,15 +2849,19 @@ async def _proxy_images_generation_request(
     # which avoids the double-billing scenario where standard settlement
     # would charge ``response.usage`` and we would also charge the image
     # tokens.
-    upstream = context.service.stream_responses(
-        responses_payload,
-        request.headers,
-        codex_session_affinity=False,
-        propagate_http_errors=True,
-        openai_cache_affinity=True,
-        api_key=api_key,
-        api_key_reservation=None,
-        client_ip=resolve_request_client_host(request),
+    upstream = image_routing.route_stream(
+        candidates,
+        public_model,
+        lambda host: context.service.stream_responses(
+            responses_payload.model_copy(update={"model": host}),
+            request.headers,
+            codex_session_affinity=False,
+            propagate_http_errors=True,
+            openai_cache_affinity=True,
+            api_key=api_key,
+            api_key_reservation=None,
+            client_ip=resolve_request_client_host(request),
+        ),
     )
 
     # ``images_service`` populates ``response_id`` once the upstream stream
@@ -2878,6 +2883,19 @@ async def _proxy_images_generation_request(
         on_error=lambda: _release_reservation(reservation),
     )
     if prime_error is not None:
+        if not (api_key and api_key.enforced_model) and image_routing.retry_default(
+            prime_error.status_code,
+            bytes(prime_error.body),
+            requested_model,
+            public_model,
+            settings.images_default_model,
+        ):
+            return await _proxy_images_generation_request(
+                request=request,
+                payload=payload.model_copy(update={"model": settings.images_default_model}),
+                context=context,
+                api_key=api_key,
+            )
         record_images_route_observability(
             route=route,
             model=public_model,
@@ -3047,7 +3065,8 @@ async def _proxy_images_edit_request(
     requested_model = payload.model
     effective_model = _effective_model_for_api_key(
         api_key,
-        requested_model or settings.images_default_model,
+        requested_model
+        or image_routing.image_default(settings.images_default_model, api_key.allowed_models if api_key else None),
     )
     if not images_service_module.is_supported_image_model(effective_model):
         record_images_route_observability(
@@ -3086,7 +3105,14 @@ async def _proxy_images_edit_request(
 
     public_model = payload.model
     assert public_model is not None
-    host_model = _IMAGES_HOST_MODEL
+    candidates = image_routing.hosts()
+    if not candidates:
+        return _logged_error_json_response(
+            request,
+            503,
+            {"error": {"type": "server_error", "code": "model_not_available", "message": "No eligible image host"}},
+        )
+    host_model = candidates[0]
 
     try:
         validate_model_access(api_key, effective_model)
@@ -3153,15 +3179,19 @@ async def _proxy_images_edit_request(
     # See ``_proxy_images_generation_request`` for why we pass
     # ``api_key_reservation=None`` and finalize via
     # ``_finalize_image_reservation`` instead.
-    upstream = context.service.stream_responses(
-        responses_payload,
-        request.headers,
-        codex_session_affinity=False,
-        propagate_http_errors=True,
-        openai_cache_affinity=True,
-        api_key=api_key,
-        api_key_reservation=None,
-        client_ip=resolve_request_client_host(request),
+    upstream = image_routing.route_stream(
+        candidates,
+        public_model,
+        lambda host: context.service.stream_responses(
+            responses_payload.model_copy(update={"model": host}),
+            request.headers,
+            codex_session_affinity=False,
+            propagate_http_errors=True,
+            openai_cache_affinity=True,
+            api_key=api_key,
+            api_key_reservation=None,
+            client_ip=resolve_request_client_host(request),
+        ),
     )
 
     captured: dict[str, object] = {}
@@ -3173,6 +3203,22 @@ async def _proxy_images_edit_request(
         on_error=lambda: _release_reservation(reservation),
     )
     if prime_error is not None:
+        if not (api_key and api_key.enforced_model) and image_routing.retry_default(
+            prime_error.status_code,
+            bytes(prime_error.body),
+            requested_model,
+            public_model,
+            settings.images_default_model,
+        ):
+            return await _proxy_images_edit_request(
+                request=request,
+                payload=payload.model_copy(update={"model": settings.images_default_model}),
+                context=context,
+                api_key=api_key,
+                images=images,
+                mask=mask,
+                started_at=started_at,
+            )
         record_images_route_observability(
             route=route,
             model=public_model,

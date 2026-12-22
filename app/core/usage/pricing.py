@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import json
+import math
+import os
+import re
 from collections import defaultdict
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
@@ -352,6 +356,27 @@ DEFAULT_MODEL_ALIASES: dict[str, str] = {
     "gpt-image-1-mini*": "gpt-image-1-mini",
     "gpt-image-1*": "gpt-image-1",
 }
+
+
+def _extra_image_prices() -> dict[str, ModelPrice]:
+    prices = {}
+    for name, rates in json.loads(os.getenv("CODEX_LB_IMAGE_PRICES", "{}")).items():
+        if name in DEFAULT_PRICING_MODELS or not re.fullmatch(
+            r"gpt-image-[2-9][0-9]*(?:\.[0-9]+)?|gpt-image-1[0-9]+(?:\.[0-9]+)?", name
+        ):
+            raise ValueError("CODEX_LB_IMAGE_PRICES model")
+        if (
+            not isinstance(rates, list)
+            or len(rates) != 3
+            or not all(type(x) in (int, float) and math.isfinite(x) and x > 0 for x in rates)
+        ):
+            raise ValueError("CODEX_LB_IMAGE_PRICES rates")
+        prices[name] = ModelPrice(input_per_1m=rates[0], cached_input_per_1m=rates[1], output_per_1m=rates[2])
+    return prices
+
+
+EXTRA_IMAGE_PRICES = _extra_image_prices()
+DEFAULT_PRICING_MODELS.update(EXTRA_IMAGE_PRICES)
 
 
 def resolve_model_alias(model: str, aliases: Mapping[str, str]) -> str | None:

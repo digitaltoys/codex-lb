@@ -37,12 +37,13 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.openai.exceptions import ClientPayloadError
 from app.core.types import JsonValue
+from app.core.usage.pricing import EXTRA_IMAGE_PRICES
 
 #: Allowed public ``gpt-image-*`` family. Any other model is rejected up-front.
 GPT_IMAGE_MODEL_PREFIX: Final[str] = "gpt-image-"
 
 #: Models that take the constrained gpt-image-2 parameter matrix.
-_GPT_IMAGE_2_MODELS: Final[frozenset[str]] = frozenset({"gpt-image-2"})
+_GPT_IMAGE_2_MODELS: Final[frozenset[str]] = frozenset({"gpt-image-2", *EXTRA_IMAGE_PRICES})
 
 #: Models that take the legacy fixed-size matrix and allow ``input_fidelity``
 #: (only on edits).

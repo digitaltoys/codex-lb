@@ -154,3 +154,12 @@ surface.
   (log and metrics) with the same `generations`/`edits` route label as the
   `/v1` counterpart, exactly once
 
+
+### Requirement: 이미지 호스트 선택
+서버는 이미지 모델과 호스트를 별도로 결정해야 한다(MUST). 지정한 모델과 키 정책을 보존해야 한다(MUST).
+#### Scenario: 호스트 거부
+- **WHEN** 첫 이벤트 전에 호스트가 이미지 도구 미지원을 명시한다
+- **THEN** 다음 호스트를 동일한 이미지 모델로 시도할 수 있다
+#### Scenario: 응답 시작
+- **WHEN** 첫 이벤트가 도착했다
+- **THEN** 호스트를 바꿔 다시 전송하지 않는다

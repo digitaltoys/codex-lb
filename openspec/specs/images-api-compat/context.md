@@ -93,3 +93,12 @@ keeps `requires_openai_auth = true` does not activate the actor-authorized path.
    `/backend-api/codex/images/generations` or
    `/backend-api/codex/images/edits`; codex-lb handles the request through the
    existing Images compatibility pipeline.
+
+## 운영 포크의 이미지 경로
+
+기준은 v1.23.0이다. 본가를 업데이트할 때 Dockerfile.images의 기반 다이제스트와 복사 대상도 함께 갱신하고 이미지 회귀 시험을 실행한다. 일반 Responses 요청은 변경하지 않는다.
+
+- CODEX_LB_IMAGE_HOSTS 기본값은 auto다. 카탈로그에서 6.3 Astra, 6.2 Sol, 6.1 Terra, 5.5 및 이미지 생성 지원을 명시한 호환 GPT 후보를 버전 내림차순으로 선택한다. 후보는 계정의 실제 사용 권한을 보장하지 않는다. 쉼표로 구분한 모델 ID로 순서를 고정할 수 있다.
+- CODEX_LB_IMAGE_AUTO=1이면 생략한 이미지 모델에 한해 카탈로그와 추가 요금표에 모두 존재하는 상위 모델을 선택한다. CODEX_LB_IMAGES_DEFAULT_MODEL은 기본값이다. 자동 선택을 끄려면 CODEX_LB_IMAGE_AUTO=0으로 설정한다.
+- CODEX_LB_IMAGE_PRICES는 숫자 버전의 gpt-image 계열 모델을 키로 하고 입력·캐시 입력·출력 순서의 백만 토큰당 달러 단가 배열을 값으로 하는 JSON 객체다. 공식 요금 및 이미지 2 규격과의 호환성을 검증한 후 등록한다. 예를 들어 키별 허용 목록에 새 모델이 없으면 기존 기본값을 유지한다. 실제 비용은 기존 도구 사용량 기반 추정값이다.
+- 첫 이벤트 전 호스트나 도구가 명시적으로 거절될 때만 대체한다. 자동 선택한 이미지 모델 자체의 거절은 예약을 해제한 뒤 기본값으로 한 번 재검증한다. 스트림 중단·인증·한도 오류는 여기서 재시도하지 않는다. 스트림 시작 로그는 요청한 조합이며 생성 성공과 구분한다.
