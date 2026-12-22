@@ -21,6 +21,7 @@ from app.core.clients.proxy import (
     pop_stream_timeout_overrides,
 )
 from app.core.errors import openai_error, response_failed_event
+from app.core.openai.image_routing import host_rejected
 from app.core.openai.requests import ResponsesRequest, extract_input_file_ids
 from app.core.resilience.network_recovery import (
     NetworkRecoveryDecision,
@@ -1986,7 +1987,10 @@ class _StreamingRetryMixin:
                                     continue
                                 if recovery_decision == "exhausted":
                                     _facade()._raise_proxy_budget_exhausted()
-                                if _facade()._is_account_neutral_error_code(code):
+                                if _facade()._is_account_neutral_error_code(code) or (
+                                    _facade()._responses_request_uses_image_generation(payload)
+                                    and host_rejected(tex, payload.model)
+                                ):
                                     raise
                                 if is_confirmed_pre_dispatch_transport_error(tex):
                                     # The transport proved the request never

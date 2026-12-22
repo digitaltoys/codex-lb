@@ -12,7 +12,7 @@ from app.core.usage.pricing import EXTRA_IMAGE_PRICES
 
 log = logging.getLogger(__name__)
 _HOST = re.compile(r"gpt-(\d+)(?:\.(\d+))?(?:-(?:astra|terra|sol|luna))?")
-_DEFAULTS = ("gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-5.5")
+_DEFAULTS = ("gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-astra", "gpt-6-sol", "gpt-5.6-sol", "gpt-5.5")
 
 
 def version(name: str) -> tuple[int, int]:
@@ -96,12 +96,23 @@ async def route_stream(
         except ProxyResponseError as exc:
             error = exc.payload.get("error") or {}
             code = error.get("code")
-            param = error.get("param")
-            incompatible = (
-                param == "model" and code in {"model_not_found", "unsupported_model", "model_not_supported"}
-            ) or (
-                code in {"unsupported_tool", "tool_not_supported"} and param in {"tools", "tools[0]", "tools[0].type"}
-            )
-            if started or exc.status_code not in (400, 404, 422) or not incompatible or index + 1 == len(candidates):
+            if started or index + 1 == len(candidates) or not host_rejected(exc, host):
                 raise
             log.warning("image host rejected host=%s image=%s code=%s", host, image, code)
+
+
+def host_rejected(exc: ProxyResponseError, host: str) -> bool:
+    if exc.status_code not in (400, 404, 422):
+        return False
+    error = exc.payload.get("error") or {}
+    code = error.get("code")
+    param = error.get("param")
+    message = error.get("message") or ""
+    if code in ("model_not_found", "unsupported_model", "model_not_supported"):
+        return param == "model" or (not param and message.startswith(f"The '{host}' model is not supported "))
+    if code in ("unsupported_tool", "tool_not_supported"):
+        return param in ("tools", "tools[0]", "tools[0].type")
+    return (
+        code in (None, "invalid_request_error")
+        and message.rstrip(".") == "Tool choice 'image_generation' not found in 'tools' parameter"
+    )

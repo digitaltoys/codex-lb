@@ -64,3 +64,18 @@ def test_default_only():
     assert routing.retry_default(400, body, None, "gpt-image-3", "gpt-image-2")
     assert not routing.retry_default(400, body, "gpt-image-3", "gpt-image-3", "gpt-image-2")
     assert not routing.retry_default(500, body, None, "gpt-image-3", "gpt-image-2")
+
+
+def test_only_exact_host_without_param():
+    host = "gpt-6.3-astra"
+    err = ProxyResponseError(
+        400,
+        {
+            "error": {
+                "code": "model_not_found",
+                "message": f"The '{host}' model is not supported when using Codex with a ChatGPT account.",
+            }
+        },
+    )
+    assert routing.host_rejected(err, host)
+    assert not routing.host_rejected(err, "gpt-6.2-sol")
