@@ -1,4 +1,5 @@
 FROM ghcr.io/soju06/codex-lb@sha256:3b369ac16e03d31b940be35dd8e61583f9cbd74bfca5e92e4bd03bfec62e5b13
+LABEL org.opencontainers.image.source="https://github.com/digitaltoys/codex-lb"
 COPY --chown=app:app app/core/openai/images.py app/core/openai/image_routing.py /app/app/core/openai/
 COPY --chown=app:app app/core/usage/pricing.py /app/app/core/usage/
 COPY --chown=app:app app/modules/proxy/api.py /app/app/modules/proxy/
