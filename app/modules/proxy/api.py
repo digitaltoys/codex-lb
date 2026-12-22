@@ -2926,7 +2926,9 @@ async def _proxy_images_generation_request(
                 # request_logs row pinned to the internal host model.
                 response_id = captured.get("response_id")
                 if response_id and isinstance(response_id, str):
-                    await context.service.rewrite_request_log_model(response_id, public_model)
+                    await context.service.rewrite_request_log_model(
+                        response_id, public_model, image_routing.image_usage(captured)
+                    )
                 # Finalize the reservation from the captured
                 # ``tool_usage.image_gen`` tokens (or release if
                 # upstream never produced a usable image). This is the
@@ -2985,7 +2987,7 @@ async def _proxy_images_generation_request(
 
     response_id = captured.get("response_id")
     if response_id and isinstance(response_id, str):
-        await context.service.rewrite_request_log_model(response_id, public_model)
+        await context.service.rewrite_request_log_model(response_id, public_model, image_routing.image_usage(captured))
     _input = captured.get("image_input_tokens")
     _output = captured.get("image_output_tokens")
     _cached = captured.get("image_cached_input_tokens")
@@ -3249,7 +3251,9 @@ async def _proxy_images_edit_request(
                 # request_logs row pinned to the internal host model.
                 response_id = captured.get("response_id")
                 if response_id and isinstance(response_id, str):
-                    await context.service.rewrite_request_log_model(response_id, public_model)
+                    await context.service.rewrite_request_log_model(
+                        response_id, public_model, image_routing.image_usage(captured)
+                    )
                 # Finalize the reservation from the captured
                 # ``tool_usage.image_gen`` tokens (or release if
                 # upstream never produced a usable image). This is the
@@ -3308,7 +3312,7 @@ async def _proxy_images_edit_request(
 
     response_id = captured.get("response_id")
     if response_id and isinstance(response_id, str):
-        await context.service.rewrite_request_log_model(response_id, public_model)
+        await context.service.rewrite_request_log_model(response_id, public_model, image_routing.image_usage(captured))
     _input = captured.get("image_input_tokens")
     _output = captured.get("image_output_tokens")
     _cached = captured.get("image_cached_input_tokens")

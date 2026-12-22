@@ -72,7 +72,9 @@ def _normalize_session_id(session_id: str | None) -> str | None:
 
 
 class _RequestLogMixin:
-    async def rewrite_request_log_model(self, request_id: str, model: str) -> None:
+    async def rewrite_request_log_model(
+        self, request_id: str, model: str, image_usage: tuple[int, int, int] | None = None
+    ) -> None:
         """Override the ``model`` field on any ``request_logs`` row that
         matches ``request_id``.
 
@@ -94,12 +96,14 @@ class _RequestLogMixin:
         if not request_id or not model:
             return
         task = asyncio.create_task(
-            self._rewrite_request_log_model_once(request_id, model),
+            self._rewrite_request_log_model_once(request_id, model, image_usage),
             name=f"proxy-request-log-rewrite-{request_id}",
         )
         self._track_request_log_task(task, account_id=None, request_id=request_id)
 
-    async def _rewrite_request_log_model_once(self, request_id: str, model: str) -> None:
+    async def _rewrite_request_log_model_once(
+        self, request_id: str, model: str, image_usage: tuple[int, int, int] | None = None
+    ) -> None:
         proxy = cast(_RequestLogServiceProtocol, self)
         insert_task_name = f"proxy-request-log-{request_id}"
         with anyio.CancelScope(shield=True):
@@ -125,7 +129,7 @@ class _RequestLogMixin:
                         except Exception:  # insert failures surface via the update probe below
                             pass
                     async with proxy._repo_factory() as repos:
-                        rowcount = await repos.request_logs.update_model_for_request(request_id, model)
+                        rowcount = await repos.request_logs.update_model_for_request(request_id, model, image_usage)
                     if rowcount:
                         break
                     if loop.time() >= deadline:

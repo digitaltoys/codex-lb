@@ -281,7 +281,7 @@ async def test_image_model_rewrite_waits_for_detached_insert(raw_client, monkeyp
     # immediately (image responses never wait on log durability) even while
     # the insert is still gated...
     await asyncio.wait_for(
-        service.rewrite_request_log_model("resp_img_rewrite", "gpt-image-1"),
+        service.rewrite_request_log_model("resp_img_rewrite", "gpt-image-2", (22, 515, 0)),
         timeout=1,
     )
     # ...and the background rewrite chains to the pending insert, so once the
@@ -297,7 +297,9 @@ async def test_image_model_rewrite_waits_for_detached_insert(raw_client, monkeyp
             .scalars()
             .one()
         )
-    assert row.model == "gpt-image-1"
+    assert row.model == "gpt-image-2"
+    assert (row.input_tokens, row.output_tokens, row.cached_input_tokens) == (22, 515, 0)
+    assert row.cost_usd == pytest.approx(0.01556)
 
 
 @pytest.mark.asyncio

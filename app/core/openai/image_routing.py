@@ -116,3 +116,14 @@ def host_rejected(exc: ProxyResponseError, host: str) -> bool:
         code in (None, "invalid_request_error")
         and message.rstrip(".") == "Tool choice 'image_generation' not found in 'tools' parameter"
     )
+
+
+def image_usage(captured: dict[str, object]) -> tuple[int, int, int] | None:
+    input_tokens = captured.get("image_input_tokens")
+    output_tokens = captured.get("image_output_tokens")
+    cached = captured.get("image_cached_input_tokens", 0)
+    if not isinstance(input_tokens, int) or not isinstance(output_tokens, int) or not isinstance(cached, int):
+        return None
+    if not 0 <= cached <= input_tokens or output_tokens < 0:
+        return None
+    return input_tokens, output_tokens, cached

@@ -1057,7 +1057,9 @@ class RequestLogsRepository:
                 await _safe_rollback(self._session)
                 raise
 
-    async def update_model_for_request(self, request_id: str, model: str) -> int:
+    async def update_model_for_request(
+        self, request_id: str, model: str, image_usage: tuple[int, int, int] | None = None
+    ) -> int:
         """Override the ``model`` field of any logs matching ``request_id``.
 
         Used by route handlers that translate a public request shape (e.g.
@@ -1120,6 +1122,9 @@ class RequestLogsRepository:
                     return 0
                 for log in logs:
                     log.model = model
+                    if image_usage is not None and log.status == "success" and len(logs) == 1:
+                        log.input_tokens, log.output_tokens, log.cached_input_tokens = image_usage
+                        log.reasoning_tokens = None
                     log.cost_usd = calculated_cost_from_log(typing_cast(RequestLogLike, log))
                 await self._session.commit()
             except sa_exc.ResourceClosedError:

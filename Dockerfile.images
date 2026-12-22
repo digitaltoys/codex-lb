@@ -4,3 +4,5 @@ COPY --chown=app:app app/core/openai/images.py app/core/openai/image_routing.py 
 COPY --chown=app:app app/core/usage/pricing.py /app/app/core/usage/
 COPY --chown=app:app app/modules/proxy/api.py /app/app/modules/proxy/
 COPY --chown=app:app app/modules/proxy/_service/streaming/retry.py /app/app/modules/proxy/_service/streaming/
+COPY --chown=app:app app/modules/proxy/_service/request_log.py /app/app/modules/proxy/_service/
+COPY --chown=app:app app/modules/request_logs/repository.py /app/app/modules/request_logs/
